@@ -19,8 +19,12 @@ patterns learned from it do not generalise to another company's customer base.
 from __future__ import annotations
 
 import io
-import zipfile
+import os
+import shutil
+import subprocess
+import time
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Optional
 
@@ -40,16 +44,83 @@ class DataValidationError(ValueError):
 # --------------------------------------------------------------------------- #
 # Low-level helpers
 # --------------------------------------------------------------------------- #
-def _download_bytes(url: str, timeout: int = 60) -> bytes:
-    """Download ``url`` and return the raw bytes, raising on failure."""
+def _download_bytes(
+    url: str, timeout: int = 60, headers: Optional[dict] = None
+) -> bytes:
+    """Download ``url`` and return the raw bytes, raising on failure.
+
+    Tries, in order: ``urllib`` (with retries) → ``requests`` (if installed) →
+    ``curl.exe`` (bundled with Windows 10+) → PowerShell ``Invoke-WebRequest``.
+    Different environments block different clients (e.g. some networks reset
+    urllib TLS connections while curl succeeds), so a fallback chain keeps the
+    acquisition workflow reliable without extra dependencies.
+    """
+    base_headers = {"User-Agent": "churn-ml-pipeline/1.0"}
+    if headers:
+        base_headers.update(headers)
+    errors: list[str] = []
+
+    # 1) urllib with retries.
+    for attempt in range(3):
+        try:
+            request = urllib.request.Request(url, headers=base_headers)
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read()
+        except Exception as exc:  # noqa: BLE001 - record and try next method
+            errors.append(f"urllib: {exc}")
+            if attempt < 2:
+                time.sleep(1.0 * (attempt + 1))
+
+    # 2) requests, when available.
     try:
-        request = urllib.request.Request(
-            url, headers={"User-Agent": "churn-ml-pipeline/1.0"}
-        )
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read()
-    except Exception as exc:  # noqa: BLE001 - surface any network error
-        raise DataUnavailableError(f"Failed to download dataset from {url}: {exc}") from exc
+        import requests
+
+        response = requests.get(url, timeout=timeout, headers=base_headers)
+        response.raise_for_status()
+        return response.content
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"requests: {exc}")
+
+    # 3) curl.exe (ships with Windows 10+ and most Unix systems).
+    curl = shutil.which("curl")
+    if curl:
+        try:
+            cmd = [curl, "-fsSL", "--max-time", str(timeout)]
+            for key, value in base_headers.items():
+                cmd += ["-H", f"{key}: {value}"]
+            cmd.append(url)
+            result = subprocess.run(cmd, capture_output=True, check=True)
+            if result.stdout:
+                return result.stdout
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"curl: {exc}")
+
+    # 4) PowerShell Invoke-WebRequest as a last resort on Windows.
+    if os.name == "nt" and shutil.which("powershell"):
+        try:
+            header_ps = "; ".join(
+                f"$h['{k}'] = '{v}'" for k, v in base_headers.items()
+            )
+            script = (
+                "[Net.ServicePointManager]::SecurityProtocol = "
+                "[Net.SecurityProtocolType]::Tls12; "
+                f"$h = @{{}}; {header_ps}; "
+                f"(Invoke-WebRequest -Uri '{url}' -Headers $h -UseBasicParsing).RawContentStream.ToArray()"
+            )
+            result = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", script],
+                capture_output=True,
+                timeout=timeout,
+                check=True,
+            )
+            if result.stdout:
+                return result.stdout
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"powershell: {exc}")
+
+    raise DataUnavailableError(
+        f"Failed to download dataset from {url}. Attempts: " + " | ".join(errors)
+    )
 
 
 def _extract_csv_from_zip(archive_bytes: bytes) -> bytes:
@@ -111,12 +182,32 @@ def download_dataset(
         except Exception as exc:  # noqa: BLE001 - fall through to mirror
             print(f"[data_loader] Kaggle download failed ({exc}); trying mirror...")
 
-    # 2) Public mirror fallback.
-    print(f"[data_loader] Downloading dataset from {config.DATASET_ALTERNATE_URL}")
-    archive_bytes = _download_bytes(config.DATASET_ALTERNATE_URL)
-    data_bytes = _extract_csv_from_zip(archive_bytes) if _looks_like_zip(archive_bytes) else archive_bytes
-    destination.write_bytes(data_bytes)
-    return destination
+    # 2) Multi-source fallback: GitHub Contents API first (works even when
+    #    raw.githubusercontent.com is blocked), then the plain raw mirror.
+    sources: list[tuple[str, dict]] = [
+        (config.DATASET_GITHUB_API_URL, {"Accept": "application/vnd.github.raw"}),
+        (config.DATASET_ALTERNATE_URL, {}),
+    ]
+    last_error: Optional[Exception] = None
+    for url, extra_headers in sources:
+        print(f"[data_loader] Downloading dataset from {url}")
+        try:
+            archive_bytes = _download_bytes(url, headers=extra_headers)
+            data_bytes = (
+                _extract_csv_from_zip(archive_bytes)
+                if _looks_like_zip(archive_bytes)
+                else archive_bytes
+            )
+            destination.write_bytes(data_bytes)
+            return destination
+        except Exception as exc:  # noqa: BLE001 - try the next source
+            last_error = exc
+            print(f"[data_loader] Source failed ({exc}); trying next...")
+
+    raise DataUnavailableError(
+        f"All download sources failed. Last error: {last_error}. "
+        f"Preferred source: {config.DATASET_SOURCE_URL}"
+    )
 
 
 def _looks_like_zip(data: bytes) -> bool:

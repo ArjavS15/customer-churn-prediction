@@ -56,6 +56,13 @@ DATASET_ALTERNATE_URL = (
     "https://raw.githubusercontent.com/IBM/telco-customer-churn-on-icp4d/"
     "master/data/Telco-Customer-Churn.csv"
 )
+# GitHub Contents API route (api.github.com) — used as the primary download
+# source because raw.githubusercontent.com is blocked/unreachable on some
+# networks while api.github.com remains accessible.
+DATASET_GITHUB_API_URL = (
+    "https://api.github.com/repos/IBM/telco-customer-churn-on-icp4d/"
+    "contents/data/Telco-Customer-Churn.csv"
+)
 DATASET_KAGGLE_SLUG = "blastchar/telco-customer-churn"
 
 # --------------------------------------------------------------------------- #
