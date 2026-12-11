@@ -108,6 +108,19 @@ The loader validates shape, required columns and target values, and raises
 `DataUnavailableError` / `DataValidationError` with actionable messages. The raw
 file is never modified.
 
+### Key EDA findings (computed in `notebooks/customer_churn_eda.ipynb`)
+
+1. **Month-to-month contracts dominate churn** — 42.71 % churn vs 11.27 %
+   (one-year) and 2.83 % (two-year).
+2. **Electronic-check payers churn most** — 45.29 % vs 15.24 % (credit card).
+3. **Fiber-optic customers churn far more** — 41.89 % vs 18.96 % (DSL) and
+   7.40 % (no internet).
+4. **Senior citizens churn at ~1.8× the rate** — 41.68 % vs 23.61 %.
+5. **Lack of tech support predicts churn** — 41.64 % without vs 15.17 % with.
+6. **Gender has no meaningful effect** — 26.92 % vs 26.16 %.
+7. **No IQR outliers, no duplicates, no nulls** after cleaning; 11 blank
+   `TotalCharges` rows (all tenure = 0).
+
 ## 5. Project architecture
 
 ```
