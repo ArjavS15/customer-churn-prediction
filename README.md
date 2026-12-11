@@ -411,7 +411,6 @@ pushes toward churn, negative = pushes toward retention). Full details:
 | Model comparison (CSV) | `reports/model_comparison.csv`, `reports/model_comparison_at_threshold.csv` |
 | SHAP report | `reports/shap_report.md` |
 | Technical documentation | `reports/TECHNICAL_DOCUMENTATION.md` |
-| Interview preparation | `reports/INTERVIEW_PREPARATION.md` |
 | Saved model | `models/churn_model.joblib`, `models/model_metadata.json` |
 | Tests | `tests/` (29 tests) |
 | Figures (24) | `reports/figures/` |
