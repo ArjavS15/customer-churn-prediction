@@ -175,7 +175,7 @@ pip install -r requirements.txt
 ### 7.1 Exploratory data analysis
 
 ```bash
-python -m jupyter nbconvert --to notebook --execute --inplace notebooks/customer_churn_eda.ipynb
+python -m nbconvert --to notebook --execute --inplace notebooks/customer_churn_eda.ipynb
 ```
 
 Figures are written to `reports/figures/`.
