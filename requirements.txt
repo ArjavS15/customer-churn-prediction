@@ -1,0 +1,32 @@
+# Core scientific stack
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.16.3
+
+# Visualization
+matplotlib==3.8.2
+seaborn==0.13.1
+
+# Machine learning
+scikit-learn==1.10.0
+joblib==1.6.0
+imbalanced-learn==0.14.2
+
+# Explainable AI
+shap==0.46.0
+
+# Deep learning (optional fifth model; not required for reproduction)
+# tensorflow==2.21.0   # disabled: protobuf conflict in this environment
+
+# API (optional backend)
+fastapi==0.115.0
+pydantic==2.9.2
+uvicorn==0.30.6
+
+# Development / testing
+pytest==9.0.2
+jupyter==1.1.1
+notebook==7.3.2
+
+# Dataset acquisition (optional; Kaggle API)
+kaggle==2.2.5
